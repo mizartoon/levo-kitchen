@@ -1,6 +1,6 @@
 /* Levo Kitchen — offline shell.
    Bump CACHE whenever index.html or the icons change. */
-const CACHE = "levo-kitchen-v2";
+const CACHE = "levo-kitchen-v3";
 
 const SHELL = [
   "./",
@@ -30,10 +30,38 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^levo-kitchen-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+async function freshPrices(req) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch(req, { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error("Cannot refresh prices: " + res.status);
+    const data = await res.clone().json();
+    if (!data || !data.items || typeof data.items !== "object"
+      || Array.isArray(data.items) || !Object.keys(data.items).length
+      || !Object.entries(data.items).every(([id, item]) =>
+        /^b\d+$/.test(id) && item && Number.isSafeInteger(item.price) && item.price > 0
+        && typeof item.available === "boolean"
+        && (item.stock === null || (Number.isSafeInteger(item.stock) && item.stock >= 0))
+      )) {
+      throw new Error("Invalid price feed");
+    }
+    // A caching failure must not discard an otherwise valid live response.
+    try {
+      await (await caches.open(CACHE)).put(PRICES_PATH, res.clone());
+    } catch (error) {
+      console.warn("Could not cache fresh Levo prices", error);
+    }
+    return res;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -45,14 +73,9 @@ self.addEventListener("fetch", (event) => {
   // freshest number when online, last-known number offline.
   if (url.origin === self.location.origin && url.pathname.endsWith("/data/prices.json")) {
     event.respondWith(
-      Promise.race([
-        fetch(req).then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(PRICES_PATH, copy));
-          return res;
-        }),
-        new Promise((_, reject) => setTimeout(reject, 4000))
-      ]).catch(() => caches.match(PRICES_PATH))
+      freshPrices(req).catch(async () =>
+        (await (await caches.open(CACHE)).match(PRICES_PATH)) || Response.error()
+      )
     );
     return;
   }

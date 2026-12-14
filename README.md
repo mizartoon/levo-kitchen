@@ -87,7 +87,7 @@ PowerShell، کروم واقعی) با `ERR_TIMED_OUT` قطع شد. یعنی:
 
 ۲. تست کن:
    ```bash
-   node build/sync-snappfood.js --file=snappfood-sample.html --dump
+   node build/sync-snappfood.js --file=snappfood-sample.html --dry-run --dump
    ```
    کنسول می‌گوید کدام نان‌ها پیدا/گم شدند. اگر اسمِ آیتمی در اسنپ‌فود با آنچه در
    `build/snappfood-map.json` نوشته شده فرق دارد، همان‌جا اصلاحش کن (یا از
@@ -97,13 +97,23 @@ PowerShell، کروم واقعی) با `ERR_TIMED_OUT` قطع شد. یعنی:
 ۳. وقتی روی فایل محلی درست کار کرد، همان را روی صفحه‌ی زنده اجرا کن (بدون
    `--file`، چون این‌بار از خودِ اینترنتِ تو با IP ایران می‌خواند):
    ```bash
-   node build/sync-snappfood.js
+   node build/sync-snappfood.js --dry-run
    ```
-   اگر خروجی درست بود، `data/prices.json` را با `git add/commit/push` دستی
-   بفرست، یا مستقیم با `--commit` بگذار خودش این کار را بکند:
+   اگر تمام محصولات و قیمت‌های پیشنهادی با منوی واقعی مطابق بودند، برای انتشار قیمت زنده از `--commit` استفاده کن.
+   اسکریپت برای کارت گمشده یا قیمت/موجودی مبهم بدون تغییر فایل متوقف می‌شود. `--file` همراه `--commit` پذیرفته نمی‌شود:
    ```bash
    node build/sync-snappfood.js --commit
    ```
+
+### تست بدون انتشار
+
+```bash
+node --test build/*.test.js
+```
+
+قیمت و موجودی فقط از همان کارت خوانده می‌شود و نام کالا باید با یکی از نام‌های کامل
+ثبت‌شده تطابق داشته باشد. اگر قالب زندهٔ اسنپ‌فود تغییر کرد و تشخیص کارت متوقف شد،
+قبل از انتشار، HTML منوی واقعی را بررسی و قواعد تشخیص کارت را تأیید کن.
 
 ### اجرای خودکار و مستمر
 
@@ -115,8 +125,11 @@ cd "D:\Projects\Levo\levo-kitchen"
 powershell -ExecutionPolicy Bypass -File build\schedule-sync.ps1 -IntervalHours 3
 ```
 
+فقط پس از تأیید خروجی زندهٔ آزمایشی، گزینهٔ `-Publish` را به فرمان بالا اضافه کن.
+بدون آن کار زمان‌بندی‌شده فقط پیش‌نمایش می‌گیرد و چیزی منتشر نمی‌کند.
+
 این یک Task در Task Scheduler ویندوز می‌سازد که هر ۳ ساعت (قابل تغییر با
-`-IntervalHours`) اسکریپت را اجرا و در صورت تغییر، push می‌کند — **فقط وقتی این
+`-IntervalHours`) اسکریپت را اجرا می‌کند و تنها با `-Publish` در صورت تغییر push می‌کند — **فقط وقتی این
 کامپیوتر روشن و آنلاین باشد.** برای اجرای فوری یک‌بار:
 `Start-ScheduledTask -TaskName "LevoSnappfoodSync"`. برای حذفش:
 `powershell -ExecutionPolicy Bypass -File build\unschedule-sync.ps1`.
