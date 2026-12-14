@@ -12,7 +12,9 @@
 #   powershell -ExecutionPolicy Bypass -File build\unschedule-sync.ps1
 
 param(
-  [int]$IntervalHours = 3
+  [ValidateRange(1, 24)]
+  [int]$IntervalHours = 3,
+  [switch]$Publish
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,9 +28,11 @@ if (-not $nodeCmd) {
 $taskName = "LevoSnappfoodSync"
 $scriptPath = Join-Path $repoRoot "build\sync-snappfood.js"
 
+$syncMode = if ($Publish) { "--commit" } else { "--dry-run" }
+
 $action = New-ScheduledTaskAction `
   -Execute $nodeCmd.Source `
-  -Argument ('"' + $scriptPath + '" --commit') `
+  -Argument ('"' + $scriptPath + '" ' + $syncMode) `
   -WorkingDirectory $repoRoot
 
 $trigger = New-ScheduledTaskTrigger `
@@ -42,14 +46,13 @@ $settings = New-ScheduledTaskSettingsSet `
   -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
   -MultipleInstances IgnoreNew
 
-Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-
 Register-ScheduledTask `
   -TaskName $taskName `
+  -Force `
   -Action $action `
   -Trigger $trigger `
   -Settings $settings `
-  -Description "هر $IntervalHours ساعت قیمت/موجودی نان‌های لوو را از اسنپ‌فود می‌خواند و در گیت‌هاب push می‌کند." | Out-Null
+  -Description "هر $IntervalHours ساعت قیمت/موجودی نان‌های لوو را از اسنپ‌فود می‌خواند با حالت $syncMode اجرا می‌شود." | Out-Null
 
 Write-Host "OK: تسک '$taskName' هر $IntervalHours ساعت اجرا می‌شود (فقط وقتی این کامپیوتر روشن و آنلاین است)."
 Write-Host "برای اجرای فوری یک‌بار: Start-ScheduledTask -TaskName '$taskName'"
